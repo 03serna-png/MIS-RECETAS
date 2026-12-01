@@ -26,6 +26,12 @@ header p{font-size:12px;opacity:.9;margin-top:2px}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;-webkit-overflow-scrolling:touch}
 .chip{flex:0 0 auto;border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 13px;font-size:13px;cursor:pointer;color:var(--ink)}
 .chip.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.filtro-activo{display:none;margin:0 0 10px;font-size:13px;color:var(--muted)}
+.filtro-activo.show{display:block}
+.filtro-activo button{border:0;background:none;color:var(--red);font-size:15px;cursor:pointer;font-weight:700}
+.cat-list{display:flex;flex-direction:column;gap:6px}
+.cat-list .chip{text-align:left;border-radius:10px;padding:10px 12px}
+.drawer h3{font-size:14px;margin:14px 0 8px;color:var(--acc)}
 .btn{display:inline-block;border:0;border-radius:12px;padding:12px 16px;font-size:15px;font-weight:700;cursor:pointer}
 .btn-acc{background:var(--acc);color:#fff}
 .btn-green{background:var(--acc2);color:#fff}
@@ -100,7 +106,7 @@ header p{font-size:12px;opacity:.9;margin-top:2px}
   <div class="searchbar">
     <input type="text" id="q" placeholder="🔍 Buscar por nombre o ingrediente…" oninput="render()">
   </div>
-  <div class="chips" id="chips"></div>
+  <div class="filtro-activo" id="filtroActivo"></div>
   <div id="list"></div>
 </div>
 <div class="drawer-bg" id="drawerBg" onclick="cerrarMenu()"></div>
@@ -110,6 +116,8 @@ header p{font-size:12px;opacity:.9;margin-top:2px}
     <button class="drawer-x" onclick="cerrarMenu()" aria-label="Cerrar menú">✕</button>
   </div>
   <div class="note">💾 Tus recetas se guardan en este navegador (como el CRM). Si cambias de teléfono o navegador, exporta tu respaldo JSON y luego impórtalo.</div>
+  <h3>🍽️ Categorías</h3>
+  <div class="cat-list" id="chips"></div>
   <div class="tools">
     <button class="btn btn-ghost" onclick="exportar()">⬇️ Exportar respaldo</button>
     <button class="btn btn-ghost" onclick="document.getElementById('imp').click()">⬆️ Importar respaldo</button>
@@ -153,7 +161,12 @@ function abrirMenu(){ document.getElementById('drawer').classList.add('open'); d
 function cerrarMenu(){ document.getElementById('drawer').classList.remove('open'); document.getElementById('drawerBg').classList.remove('open'); }
 function render(){
   const chips=document.getElementById('chips');
-  chips.innerHTML=CATS.map(c=>`<button class="chip${c===cat?' on':''}" onclick="setCat('${c}')">${esc(c)}</button>`).join('');
+  if(chips) chips.innerHTML=CATS.map(c=>`<button class="chip${c===cat?' on':''}" onclick="setCat('${c}')">${esc(c)}</button>`).join('');
+  const fa=document.getElementById('filtroActivo');
+  if(fa){
+    if(cat!=='Todas'){ fa.classList.add('show'); fa.innerHTML='Mostrando: <b>'+esc(cat)+'</b> <button onclick="setCat(\'Todas\')" aria-label="Quitar filtro">✕</button>'; }
+    else { fa.classList.remove('show'); fa.innerHTML=''; }
+  }
   const q=(document.getElementById('q').value||'').toLowerCase().trim();
   const list=recetas.filter(r=>{
     if(cat!=='Todas' && r.categoria!==cat) return false;
@@ -178,7 +191,7 @@ function render(){
       </div>
     </div>`).join('');
 }
-function setCat(c){ cat=c; render(); }
+function setCat(c){ cat=c; render(); cerrarMenu(); }
 function closeModal(){ document.getElementById('modal').classList.add('hidden'); document.getElementById('modal').innerHTML=''; }
 
 function openForm(id, prefill, desdeCompartir){
