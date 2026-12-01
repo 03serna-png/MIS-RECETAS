@@ -1,0 +1,36 @@
+{
+  "background_color": "#fff7ed",
+  "description": "Guarda las recetas que ves en Facebook: canal, foto, ingredientes y pasos.",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "lang": "es",
+  "name": "Mis Recetas",
+  "orientation": "portrait",
+  "scope": ".",
+  "share_target": {
+    "action": "index.html",
+    "enctype": "application/x-www-form-urlencoded",
+    "method": "GET",
+    "params": {
+      "text": "text",
+      "title": "title",
+      "url": "url"
+    }
+  },
+  "short_name": "Recetas",
+  "start_url": "index.html",
+  "theme_color": "#ea580c"
+}
