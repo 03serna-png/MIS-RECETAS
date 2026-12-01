@@ -63,6 +63,12 @@ header p{font-size:12px;opacity:.9;margin-top:2px}
 .tools{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
 .tools .btn{flex:1;padding:10px 8px;font-size:13px}
 .hidden{display:none}
+.sync{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:14px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.sync h2{font-size:16px;margin-bottom:8px}
+.pill{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:4px 10px;margin-bottom:8px}
+.pill.ok{background:#dcfce7;color:#166534}
+.pill.warn{background:#fef3c7;color:#92400e}
+.sync .meta{margin-bottom:8px}
 </style>
 </head>
 <body>
@@ -82,6 +88,17 @@ header p{font-size:12px;opacity:.9;margin-top:2px}
     <button class="btn btn-ghost" onclick="document.getElementById('imp').click()">⬆️ Importar respaldo</button>
     <input type="file" id="imp" accept=".json,application/json" class="hidden" onchange="importar(event)">
   </div>
+  <div class="sync" id="syncCard">
+    <h2>☁️ Sincronización con OneDrive</h2>
+    <span class="pill warn" id="syncEstado">Sin vincular</span>
+    <div class="meta" id="syncDetalle">Todavía no hay archivo vinculado en este equipo.</div>
+    <div class="tools" id="syncBotones">
+      <button class="btn btn-acc" onclick="vincularArchivoSync()">📁 Vincular archivo en OneDrive</button>
+      <button class="btn btn-ghost" onclick="crearArchivoSync()">✨ Crear archivo nuevo</button>
+      <button class="btn btn-ghost" onclick="sincronizarAhora()">🔄 Sincronizar ahora</button>
+    </div>
+    <div class="meta" id="syncNota">Los cambios se escriben solos en tu archivo <b>respaldo-recetas.json</b> de OneDrive.</div>
+  </div>
 </div>
 <button class="btn btn-acc fab" onclick="openForm()">＋ Nueva receta</button>
 <div id="modal" class="hidden"></div>
@@ -95,8 +112,10 @@ let fotoData='';
 
 function load(){ try{ return JSON.parse(localStorage.getItem(KEY))||[]; }catch(e){ return []; } }
 function save(){
-  try{ localStorage.setItem(KEY, JSON.stringify(recetas)); return true; }
+  try{ localStorage.setItem(KEY, JSON.stringify(recetas)); }
   catch(e){ alert('No se pudo guardar: la foto es muy pesada. Prueba con otra más pequeña o sin foto.'); return false; }
+  try{ marcarCambioSync(); }catch(e){}
+  return true;
 }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function lines(t){ return String(t||'').split('\n').map(s=>s.trim()).filter(Boolean); }
@@ -269,8 +288,11 @@ function importar(ev){
   rd.onload=function(){
     try{
       const data=JSON.parse(rd.result);
-      if(!Array.isArray(data)) throw new Error('formato');
-      recetas=data.filter(r=>r&&r.titulo);
+      /* Acepta el respaldo simple (una lista) y el archivo de
+         sincronización ({recetas, exportadoEl, __sync}). */
+      const lista=Array.isArray(data)?data:data.recetas;
+      if(!Array.isArray(lista)) throw new Error('formato');
+      recetas=lista.filter(r=>r&&r.titulo);
       if(!save()) return;
       render();
       alert('Se importaron '+recetas.length+' recetas.');
@@ -279,6 +301,228 @@ function importar(ev){
   rd.readAsText(f);
   ev.target.value='';
 }
+
+/* ---- Sincronización con OneDrive (mismo modelo que el CRM) ----
+   El usuario vincula un archivo respaldo-recetas.json en OneDrive con
+   File System Access API. La app escribe ahí después de cada cambio real
+   (debounce 1.5 s, nunca en bucle ni por temporizador), y lee al abrir /
+   al volver a la pestaña / con "Sincronizar ahora". En iPhone/Safari,
+   donde no existe esa API, quedan Descargar / Subir respaldo.
+   Anti-congelamiento (como el CRM): una sola escritura y una sola lectura
+   a la vez, nunca más de una escritura cada 2 s, cada operación de
+   archivo con timeout de 12 s, y nunca se pide permiso en segundo plano
+   (solo con un toque del usuario). Un archivo vacío JAMÁS pisa las
+   recetas reales de este equipo. */
+const SYNC_NOMBRE='respaldo-recetas.json';
+const SYNC_TIMEOUT_MS=12000, SYNC_MIN_INTERVALO_MS=2000;
+let syncMeta=null;
+try{ syncMeta=JSON.parse(localStorage.getItem('mis_recetas_sync_meta'))||null; }catch(e){ syncMeta=null; }
+if(!syncMeta) syncMeta={deviceId:'equipo-'+Math.random().toString(36).slice(2,8), updatedAt:0, lastSyncAt:null};
+let syncHandle=null, syncTimer=null, aplicandoRemoto=false;
+let syncEscribiendo=false, syncEscribirPendiente=false, syncLeyendo=false, syncUltimaEscritura=0;
+let ultimoSyncLeido=0, ultimaRevisionSync=0;
+function guardarSyncMeta(){ try{ localStorage.setItem('mis_recetas_sync_meta', JSON.stringify(syncMeta)); }catch(e){} }
+function conTimeout(promesa,ms,que){ return Promise.race([promesa,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout '+(que||'sync'))),ms))]); }
+function datosSync(){ return {recetas:recetas, exportadoEl:new Date().toISOString(), __sync:{updatedAt:syncMeta.updatedAt||Date.now(), deviceId:syncMeta.deviceId, app:'mis-recetas'}}; }
+function pesoLocal(){ return recetas.length; }
+function pintarEstadoSync(){
+  const estado=document.getElementById('syncEstado'), detalle=document.getElementById('syncDetalle');
+  const cuando=syncMeta.lastSyncAt?new Date(syncMeta.lastSyncAt).toLocaleString('es-MX',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):null;
+  if(estado){
+    if(syncHandle){ estado.textContent='🟢 Vinculado'; estado.className='pill ok'; }
+    else if(syncMeta.lastSyncAt){ estado.textContent='🟡 Sincronizado por archivo'; estado.className='pill warn'; }
+    else { estado.textContent='Sin vincular'; estado.className='pill warn'; }
+  }
+  if(detalle){
+    detalle.textContent=syncHandle
+      ? 'Este equipo está vinculado a tu archivo en OneDrive. Los cambios se escriben solos en ese archivo.'+(cuando?' Última sincronización: '+cuando+'.':'')
+      : (cuando?'Última sincronización por archivo: '+cuando+'. En este equipo vincula el archivo para que sea automático.':'Todavía no hay archivo vinculado en este equipo.');
+  }
+  const botones=document.getElementById('syncBotones'), nota=document.getElementById('syncNota');
+  if(!window.showOpenFilePicker && !window.showSaveFilePicker){
+    if(botones) botones.style.display='none';
+    if(nota) nota.textContent='En este navegador (iPhone/Safari) no se puede vincular el archivo directo: usa "Exportar respaldo" para guardarlo en tu OneDrive y "Importar respaldo" para traerlo de vuelta.';
+  }else{
+    if(botones) botones.style.display='';
+  }
+}
+/* IndexedDB mínimo para recordar el archivo vinculado */
+function idbSyncOpen(){ return new Promise((res,rej)=>{ const rq=indexedDB.open('mis-recetas-sync-idb',1); rq.onupgradeneeded=()=>{ rq.result.createObjectStore('kv'); }; rq.onsuccess=()=>res(rq.result); rq.onerror=()=>rej(rq.error); }); }
+async function idbSyncSet(k,v){ try{ const db=await idbSyncOpen(); await new Promise((res,rej)=>{ const tx=db.transaction('kv','readwrite'); tx.objectStore('kv').put(v,k); tx.oncomplete=res; tx.onerror=()=>rej(tx.error); }); db.close(); }catch(e){} }
+async function idbSyncGet(k){ try{ const db=await idbSyncOpen(); const v=await new Promise((res,rej)=>{ const rq=db.transaction('kv','readonly').objectStore('kv').get(k); rq.onsuccess=()=>res(rq.result); rq.onerror=()=>rej(rq.error); }); db.close(); return v; }catch(e){ return null; } }
+function marcarCambioSync(){
+  if(aplicandoRemoto) return;
+  syncMeta.updatedAt=Date.now(); guardarSyncMeta();
+  programarEscrituraSync();
+}
+function programarEscrituraSync(){
+  if(!syncHandle || aplicandoRemoto) return;
+  clearTimeout(syncTimer);
+  syncTimer=setTimeout(escribirArchivoSync,1500);
+}
+async function permisoArchivo(modo,pedir){
+  if(!syncHandle || !syncHandle.queryPermission) return true;
+  const opts={mode:modo||'readwrite'};
+  try{
+    if(await conTimeout(syncHandle.queryPermission(opts),SYNC_TIMEOUT_MS,'permiso')==='granted') return true;
+    if(pedir && await syncHandle.requestPermission(opts)==='granted') return true;
+  }catch(e){ return false; }
+  return false;
+}
+function aplicarDatosExternos(data,forzado){
+  const lista=Array.isArray(data)?data:(Array.isArray(data.recetas)?data.recetas:null);
+  if(lista===null) return false;
+  /* Blindaje anti-cero: un archivo vacío JAMÁS reemplaza recetas reales de
+     este equipo. */
+  if(!forzado && lista.length===0 && pesoLocal()>0){ alert('⚠️ Ese archivo está vacío: se conservaron las recetas de este equipo.'); return false; }
+  aplicandoRemoto=true;
+  try{
+    recetas=lista.filter(r=>r&&r.titulo);
+    const remoto=(data.__sync&&data.__sync.updatedAt)||(data.exportadoEl?Date.parse(data.exportadoEl):0)||0;
+    if(remoto) syncMeta.updatedAt=remoto;
+    syncMeta.lastSyncAt=new Date().toISOString(); guardarSyncMeta();
+    save();
+  }finally{ aplicandoRemoto=false; }
+  render(); pintarEstadoSync();
+  return true;
+}
+async function escribirArchivoSync(){
+  if(!syncHandle || aplicandoRemoto) return;
+  if(syncEscribiendo){ syncEscribirPendiente=true; return; }
+  const ahora=Date.now();
+  if(ahora-syncUltimaEscritura<SYNC_MIN_INTERVALO_MS){
+    clearTimeout(syncTimer);
+    syncTimer=setTimeout(escribirArchivoSync,SYNC_MIN_INTERVALO_MS-(ahora-syncUltimaEscritura));
+    return;
+  }
+  syncEscribiendo=true;
+  let writable=null;
+  try{
+    if(!await permisoArchivo('readwrite',false)){ pintarEstadoSync(); return; }
+    if(pesoLocal()===0){
+      /* Este equipo abrió sin recetas: antes de escribir, mirar el archivo.
+         Si el archivo SÍ trae recetas, se traen aquí en vez de pisarlo con
+         un estado vacío. Si no se puede leer, no se escribe. */
+      try{
+        const f0=await conTimeout(syncHandle.getFile(),SYNC_TIMEOUT_MS,'leer archivo');
+        const t0=await conTimeout(f0.text(),SYNC_TIMEOUT_MS,'leer archivo');
+        if(t0.trim()){
+          const prev=JSON.parse(t0);
+          const lista=Array.isArray(prev)?prev:prev.recetas;
+          if(Array.isArray(lista)&&lista.length>0){ aplicarDatosExternos(prev); return; }
+        }
+      }catch(e){ return; }
+    }
+    writable=await conTimeout(syncHandle.createWritable(),SYNC_TIMEOUT_MS,'escribir archivo');
+    await conTimeout(writable.write(JSON.stringify(datosSync(),null,2)),SYNC_TIMEOUT_MS,'escribir archivo');
+    await conTimeout(writable.close(),SYNC_TIMEOUT_MS,'escribir archivo');
+    syncUltimaEscritura=Date.now();
+    syncMeta.lastSyncAt=new Date().toISOString(); guardarSyncMeta();
+    try{ const f=await conTimeout(syncHandle.getFile(),SYNC_TIMEOUT_MS,'leer archivo'); ultimoSyncLeido=f.lastModified; }catch(e){}
+    pintarEstadoSync();
+  }catch(e){
+    /* No se avisa en segundo plano: el próximo cambio o "Sincronizar ahora" lo reintenta. */
+  }finally{
+    syncEscribiendo=false;
+    if(syncEscribirPendiente){ syncEscribirPendiente=false; programarEscrituraSync(); }
+  }
+}
+async function leerArchivoSync(avisar){
+  if(!syncHandle || syncLeyendo) return;
+  syncLeyendo=true;
+  try{
+    if(!await permisoArchivo('read',false)){ if(avisar) alert('Toca «Sincronizar ahora» y acepta el permiso del archivo.'); return; }
+    const file=await conTimeout(syncHandle.getFile(),SYNC_TIMEOUT_MS,'leer archivo');
+    if(file.lastModified && file.lastModified===ultimoSyncLeido) return;
+    ultimoSyncLeido=file.lastModified;
+    const texto=await conTimeout(file.text(),SYNC_TIMEOUT_MS,'leer archivo');
+    if(!texto.trim()){
+      /* Archivo vacío: nunca borra lo local; se avisa y se repara el
+         archivo escribiendo lo local. */
+      if(pesoLocal()>0){
+        if(avisar) alert('⚠️ El archivo de sincronización está vacío: se conservaron las recetas de este equipo.');
+        await escribirArchivoSync();
+      }
+      return;
+    }
+    const data=JSON.parse(texto);
+    const lista=Array.isArray(data)?data:data.recetas;
+    if(!Array.isArray(lista)){ if(avisar) alert('Ese archivo no es un respaldo válido de Mis Recetas.'); return; }
+    const remoto=(data.__sync&&data.__sync.updatedAt)||(data.exportadoEl?Date.parse(data.exportadoEl):0)||0;
+    if(remoto>(syncMeta.updatedAt||0)){
+      const ok=aplicarDatosExternos(data);
+      if(ok){ if(avisar) alert('Recetas actualizadas desde tu nube ☁️'); }
+      else if(lista.length===0){ await escribirArchivoSync(); } /* lista vacía con marca nueva: se repara con lo local */
+    }else if((syncMeta.updatedAt||0)>remoto){
+      await escribirArchivoSync();
+    }else if(lista.length>0 && pesoLocal()===0){
+      /* Archivo sin marca de tiempo (respaldo viejo) y este equipo vacío: se trae. */
+      aplicarDatosExternos(data);
+    }else{
+      syncMeta.lastSyncAt=new Date().toISOString(); guardarSyncMeta(); pintarEstadoSync();
+    }
+  }catch(e){ if(avisar) alert('No se pudo leer el archivo de sincronización.'); }
+  finally{ syncLeyendo=false; }
+}
+async function vincularArchivoSync(){
+  if(!window.showOpenFilePicker){ alert('Este navegador no deja vincular archivos directo. Usa "Exportar respaldo" para guardar el archivo en tu OneDrive y "Importar respaldo" para traerlo de vuelta.'); return; }
+  try{
+    const handles=await window.showOpenFilePicker({types:[{description:'Respaldo Mis Recetas', accept:{'application/json':['.json']}}], multiple:false});
+    syncHandle=handles[0];
+    await idbSyncSet('syncFile',syncHandle);
+    ultimoSyncLeido=0;
+    await leerArchivoSync(true);
+    pintarEstadoSync();
+    alert('Archivo vinculado: ya sincroniza con tu nube 🎉');
+  }catch(e){ /* cancelado por el usuario */ }
+}
+async function crearArchivoSync(){
+  if(pesoLocal()===0){ alert('Este equipo todavía no tiene recetas. Si creas el archivo aquí nacerá vacío; mejor vincula el que ya tienes en OneDrive.'); return; }
+  if(!window.showSaveFilePicker){
+    exportar();
+    alert('Tu navegador no deja crear el archivo directo: se descargó el respaldo. Guárdalo en tu OneDrive como respaldo-recetas.json y luego vincúlalo.');
+    return;
+  }
+  try{
+    syncHandle=await window.showSaveFilePicker({suggestedName:SYNC_NOMBRE, types:[{description:'Respaldo Mis Recetas', accept:{'application/json':['.json']}}]});
+    await idbSyncSet('syncFile',syncHandle);
+    syncMeta.updatedAt=Date.now(); guardarSyncMeta();
+    await escribirArchivoSync();
+    pintarEstadoSync();
+    alert('Archivo creado. Guárdalo en tu carpeta de OneDrive y vincúlalo en el otro equipo.');
+  }catch(e){ /* cancelado por el usuario */ }
+}
+async function sincronizarAhora(){
+  if(!syncHandle){ alert('Primero vincula tu archivo de sincronización en este equipo.'); return; }
+  if(!await permisoArchivo('readwrite',true)){ alert('Sin permiso del archivo no se puede sincronizar.'); return; }
+  ultimoSyncLeido=0;
+  await leerArchivoSync(true);
+  await escribirArchivoSync();
+  pintarEstadoSync();
+  alert('Sincronización revisada ✅');
+}
+let syncListenersListos=false;
+async function iniciarSync(){
+  pintarEstadoSync();
+  if(!syncListenersListos){
+    syncListenersListos=true;
+    document.addEventListener('visibilitychange',()=>{
+      if(document.visibilityState!=='visible'||!syncHandle) return;
+      const ahora=Date.now();
+      if(ahora-ultimaRevisionSync<15000) return;
+      ultimaRevisionSync=ahora;
+      leerArchivoSync(false);
+    });
+  }
+  try{
+    const guardado=await idbSyncGet('syncFile');
+    if(guardado){
+      syncHandle=guardado; pintarEstadoSync();
+      if(await permisoArchivo('read',false)) await leerArchivoSync(false);
+    }
+  }catch(e){}
+}
+
 render();
 
 /* ---- Instalable (PWA) y recibir Compartir desde Facebook ---- */
@@ -314,6 +558,9 @@ function recibirCompartido() {
   } catch (e) {}
 }
 recibirCompartido();
+
+/* ---- Sincronización: arranca al abrir la app ---- */
+iniciarSync();
 
 </script>
 </body>
