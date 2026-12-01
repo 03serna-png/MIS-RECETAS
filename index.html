@@ -12,8 +12,18 @@
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <title>Mis Recetas</title>
+<script>/* Aplica el tema guardado antes de pintar, para que no parpadee */
+try{var t=localStorage.getItem('mis_recetas_tema')||(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'oscuro':'claro');document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
 <style>
 :root{--bg:#fff7ed;--card:#fff;--ink:#292524;--muted:#78716c;--acc:#ea580c;--acc2:#16a34a;--line:#e7e5e4;--red:#dc2626}
+/* Modo oscuro: mismas variables, valores oscuros. Todo lo demás usa
+   var(--...) así que cambia de inmediato al tocar el selector. */
+[data-theme="dark"]{--bg:#1c1917;--card:#292524;--ink:#fafaf9;--muted:#a8a29e;--acc:#fb923c;--acc2:#4ade80;--line:#44403c;--red:#f87171}
+[data-theme="dark"] .note,[data-theme="dark"] .foto-aviso{background:#451a03;border-color:#9a3412;color:#fdba74}
+[data-theme="dark"] .cat{background:#431407;color:#fdba74}
+[data-theme="dark"] .src{color:#93c5fd}
+[data-theme="dark"] .pill.ok{background:#14532d;color:#bbf7d0}
+[data-theme="dark"] .pill.warn{background:#451a03;color:#fde68a}
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:90px}
 header{background:linear-gradient(135deg,#ea580c,#f59e0b);color:#fff;padding:18px 16px 14px;position:sticky;top:0;z-index:10;box-shadow:0 2px 8px rgba(0,0,0,.15)}
@@ -22,9 +32,9 @@ header p{font-size:12px;opacity:.9;margin-top:2px}
 .wrap{max-width:640px;margin:0 auto;padding:14px 12px}
 .note{background:#fef3c7;border:1px solid #fde68a;color:#92400e;font-size:12px;border-radius:10px;padding:9px 11px;margin-bottom:12px;line-height:1.45}
 .searchbar{display:flex;gap:8px;margin-bottom:10px}
-.searchbar input{flex:1;padding:11px 12px;border:1px solid var(--line);border-radius:12px;font-size:15px;background:#fff}
+.searchbar input{flex:1;padding:11px 12px;border:1px solid var(--line);border-radius:12px;font-size:15px;background:var(--card);color:var(--ink)}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;-webkit-overflow-scrolling:touch}
-.chip{flex:0 0 auto;border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 13px;font-size:13px;cursor:pointer;color:var(--ink)}
+.chip{flex:0 0 auto;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 13px;font-size:13px;cursor:pointer;color:var(--ink)}
 .chip.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
 .filtro-activo{display:none;margin:0 0 10px;font-size:13px;color:var(--muted)}
 .filtro-activo.show{display:block}
@@ -35,7 +45,7 @@ header p{font-size:12px;opacity:.9;margin-top:2px}
 .btn{display:inline-block;border:0;border-radius:12px;padding:12px 16px;font-size:15px;font-weight:700;cursor:pointer}
 .btn-acc{background:var(--acc);color:#fff}
 .btn-green{background:var(--acc2);color:#fff}
-.btn-ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}
+.btn-ghost{background:var(--card);border:1px solid var(--line);color:var(--ink)}
 .btn-red{background:var(--red);color:#fff}
 .btn-block{width:100%;text-align:center}
 .fab{position:fixed;right:16px;bottom:16px;z-index:20}
@@ -44,7 +54,7 @@ header p{font-size:12px;opacity:.9;margin-top:2px}
 .empty h2{font-size:18px;color:var(--ink);margin-bottom:6px}
 .empty p{font-size:14px;line-height:1.5}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:12px;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.06)}
-.card img{width:100%;height:200px;object-fit:cover;display:block;background:#f5f5f4}
+.card img{width:100%;height:200px;object-fit:cover;display:block;background:var(--line)}
 .foto-aviso{background:#fef3c7;border:1px solid #f59e0b;color:#92400e;font-size:13px;font-weight:700;border-radius:10px;padding:10px 12px;margin-bottom:4px;line-height:1.45}
 .foto-destacado{color:var(--acc)}
 .card-body{padding:12px 14px}
@@ -53,10 +63,10 @@ header p{font-size:12px;opacity:.9;margin-top:2px}
 .meta{font-size:13px;color:var(--muted);line-height:1.5}
 .src{font-size:12px;color:#2563eb;margin-top:4px;word-break:break-all}
 .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center}
-.modal{background:#fff;border-radius:18px 18px 0 0;width:100%;max-width:640px;max-height:92vh;overflow-y:auto;padding:18px 16px 26px}
+.modal{background:var(--card);border-radius:18px 18px 0 0;width:100%;max-width:640px;max-height:92vh;overflow-y:auto;padding:18px 16px 26px}
 .modal h2{font-size:19px;margin-bottom:12px}
 .modal label{display:block;font-size:13px;font-weight:700;margin:12px 0 4px}
-.modal input[type=text],.modal input[type=url],.modal select,.modal textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font-size:15px;font-family:inherit;background:#fff}
+.modal input[type=text],.modal input[type=url],.modal select,.modal textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font-size:15px;font-family:inherit;background:var(--card);color:var(--ink)}
 .modal textarea{min-height:90px;resize:vertical;line-height:1.5}
 .modal-actions{display:flex;gap:8px;margin-top:18px}
 .modal-actions .btn{flex:1}
@@ -69,7 +79,7 @@ header p{font-size:12px;opacity:.9;margin-top:2px}
 .tools{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
 .tools .btn{flex:1;padding:10px 8px;font-size:13px}
 .hidden{display:none}
-.sync{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:14px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.sync{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:14px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
 .sync h2{font-size:16px;margin-bottom:8px}
 .pill{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:4px 10px;margin-bottom:8px}
 .pill.ok{background:#dcfce7;color:#166534}
@@ -87,8 +97,11 @@ header p{font-size:12px;opacity:.9;margin-top:2px}
 .drawer.open{transform:translateX(0)}
 .drawer-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
 .drawer-head h2{font-size:19px}
-.drawer-x{background:#fff;border:1px solid var(--line);border-radius:10px;width:36px;height:36px;font-size:16px;cursor:pointer;color:var(--ink)}
+.drawer-x{background:var(--card);border:1px solid var(--line);border-radius:10px;width:36px;height:36px;font-size:16px;cursor:pointer;color:var(--ink)}
 .drawer .note{margin-bottom:12px}
+.tema{display:flex;gap:8px}
+.tema .btn{flex:1;padding:10px 8px;font-size:14px}
+.tema .btn.on{background:var(--acc);border-color:var(--acc);color:#fff}
 .drawer .sync{margin-top:12px}
 </style>
 </head>
@@ -116,6 +129,11 @@ header p{font-size:12px;opacity:.9;margin-top:2px}
     <button class="drawer-x" onclick="cerrarMenu()" aria-label="Cerrar menú">✕</button>
   </div>
   <div class="note">💾 Tus recetas se guardan en este navegador (como el CRM). Si cambias de teléfono o navegador, exporta tu respaldo JSON y luego impórtalo.</div>
+  <h3>🌗 Apariencia</h3>
+  <div class="tema">
+    <button class="btn btn-ghost tema-btn" id="temaClaro" onclick="cambiarTema('claro')">☀️ Claro</button>
+    <button class="btn btn-ghost tema-btn" id="temaOscuro" onclick="cambiarTema('oscuro')">🌙 Oscuro</button>
+  </div>
   <h3>🍽️ Categorías</h3>
   <div class="cat-list" id="chips"></div>
   <div class="tools">
@@ -144,6 +162,29 @@ const CATS=['Todas','Desayuno','Comida','Cena','Postre','Bebida','Antojo'];
 let cat='Todas';
 let recetas=load();
 let fotoData='';
+
+/* ---- Modo claro / modo oscuro ----
+   La elección se guarda en localStorage (mis_recetas_tema). Si no hay
+   elección guardada, se usa el tema del sistema (prefers-color-scheme).
+   El tema es un atributo data-theme en <html> y todo el CSS usa
+   variables, así que cambia de inmediato en toda la app. */
+const TEMA_KEY='mis_recetas_tema';
+function temaSistema(){ try{ return window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'oscuro':'claro'; }catch(e){ return 'claro'; } }
+function temaGuardado(){ try{ return localStorage.getItem(TEMA_KEY); }catch(e){ return null; } }
+function aplicarTema(t){
+  if(t!=='oscuro') t='claro';
+  document.documentElement.setAttribute('data-theme',t);
+  const meta=document.querySelector('meta[name="theme-color"]');
+  if(meta) meta.setAttribute('content', t==='oscuro'?'#1c1917':'#ea580c');
+  const c=document.getElementById('temaClaro'), o=document.getElementById('temaOscuro');
+  if(c) c.classList.toggle('on',t==='claro');
+  if(o) o.classList.toggle('on',t==='oscuro');
+}
+function cambiarTema(t){
+  try{ localStorage.setItem(TEMA_KEY,t); }catch(e){}
+  aplicarTema(t);
+}
+aplicarTema(temaGuardado()||temaSistema());
 
 function load(){ try{ return JSON.parse(localStorage.getItem(KEY))||[]; }catch(e){ return []; } }
 function save(){
