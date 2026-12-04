@@ -377,10 +377,23 @@ function importar(ev){
          sincronización ({recetas, exportadoEl, __sync}). */
       const lista=Array.isArray(data)?data:data.recetas;
       if(!Array.isArray(lista)) throw new Error('formato');
-      recetas=lista.filter(r=>r&&r.titulo);
+      /* Combinar con las que ya están: se agregan solo las nuevas;
+         si una importada ya existe (mismo título o mismo enlace),
+         se salta para no duplicarla y no se borra nada de lo que
+         ya tenía el usuario. */
+      const norm=s=>String(s||'').toLowerCase().replace(/\s+/g,' ').trim();
+      const titulos=new Set(recetas.map(r=>norm(r.titulo)));
+      const links=new Set(recetas.map(r=>norm(r.link)).filter(Boolean));
+      let nuevas=0, repetidas=0;
+      lista.filter(r=>r&&r.titulo).forEach(r=>{
+        const t=norm(r.titulo), l=norm(r.link);
+        if(titulos.has(t)||(l&&links.has(l))){ repetidas++; return; }
+        titulos.add(t); if(l) links.add(l);
+        recetas.push(r); nuevas++;
+      });
       if(!save()) return;
       render();
-      alert('Se importaron '+recetas.length+' recetas.');
+      alert('Se agregaron '+nuevas+' recetas nuevas'+(repetidas?', '+repetidas+' ya las tenías':'')+'.');
     }catch(e){ alert('Ese archivo no es un respaldo válido de Mis Recetas.'); }
   };
   rd.readAsText(f);

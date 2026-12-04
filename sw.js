@@ -1,5 +1,5 @@
 /* Service worker de Mis Recetas: guarda la app en caché para usarla sin conexión */
-const CACHE = 'mis-recetas-v2';
+const CACHE = 'mis-recetas-v3';
 const ARCHIVOS = [
   'index.html',
   'manifest.json',
